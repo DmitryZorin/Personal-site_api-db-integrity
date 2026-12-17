@@ -63,15 +63,26 @@ jobs:
         run: |
           uvicorn app.main:app --host 0.0.0.0 --port 8000 > /tmp/api.log 2>&1 &
           echo $! > /tmp/api.pid
-          sleep 3
+          for i in $(seq 1 30); do
+            if curl -fsS "http://localhost:8000/health" > /dev/null; then break; fi
+            sleep 1
+          done
 
       - name: Smoke check health endpoint
         run: |
           curl -fsS "${API_BASE_URL}/health" | grep '"status":"healthy"'
 
-      - name: Run pytest (placeholder for Slice B)
+      - name: Run persistence tests
         run: |
-          pytest || true
+          mkdir -p test-results
+          pytest --junitxml=test-results/junit.xml
+
+      - name: Upload JUnit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps-11-junit-xml
+          path: test-results/junit.xml
 
       - name: Stop API server
         if: always()
