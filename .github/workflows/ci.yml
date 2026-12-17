@@ -46,11 +46,14 @@ jobs:
       - name: Initialise database schema
         run: |
           python - <<'PY'
+          import os
           from pathlib import Path
           from app.db import get_connection, init_schema
+          workspace = Path(os.environ.get("GITHUB_WORKSPACE", Path.cwd()))
+          schema_path = workspace / "sql" / "schema.sql"
           conn = get_connection()
           try:
-              init_schema(conn, Path(__file__).resolve().parent.parent / "sql" / "schema.sql")
+              init_schema(conn, schema_path)
           finally:
               conn.close()
           print("Schema initialised successfully.")
