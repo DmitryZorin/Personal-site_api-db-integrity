@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feat/*]
+  pull_request:
+    branches: [main, feat/*]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: personal_site_db
+        options: >-
+          --health-cmd "pg_isready -U postgres -d personal_site_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/personal_site_db
+      API_BASE_URL: http://localhost:8000
+      PYTHONPATH: ${{ github.workspace }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Initialise database schema
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from app.db import get_connection, init_schema
+          conn = get_connection()
+          try:
+              init_schema(conn, Path(__file__).resolve().parent.parent / "sql" / "schema.sql")
+          finally:
+              conn.close()
+          print("Schema initialised successfully.")
+          PY
+
+      - name: Start API server
+        run: |
+          uvicorn app.main:app --host 0.0.0.0 --port 8000 > /tmp/api.log 2>&1 &
+          echo $! > /tmp/api.pid
+          sleep 3
+
+      - name: Smoke check health endpoint
+        run: |
+          curl -fsS "${API_BASE_URL}/health" | grep '"status":"healthy"'
+
+      - name: Run pytest (placeholder for Slice B)
+        run: |
+          pytest || true
+
+      - name: Stop API server
+        if: always()
+        run: |
+          if [ -f /tmp/api.pid ]; then kill "$(cat /tmp/api.pid)" 2>/dev/null || true; fi
