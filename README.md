@@ -118,6 +118,20 @@ The compose file runs **only** PostgreSQL. The FastAPI app still runs natively o
 4. Runs a smoke check (`curl` against `/health`).
 5. Runs `pytest` for both persistence tests (`test_tickets_persistence.py`) and integrity checks (`test_integrity_checks.py`).
 
+## QA Documentation & Agent Rules
+
+This repository follows the standardized QA documentation and agent-rule structure shared across the portfolio QA ecosystem.
+
+| Document | Purpose | Location |
+|---|---|---|
+| Agent instructions | Canonical rules for AI agents editing this repo (repo verification, workflow, commands, security/privacy, Definition of Done) | [`AGENTS.md`](AGENTS.md) |
+| QA project context | SUT snapshot, 3-table schema, endpoints, test scope, team maturity | [`.agents/qa-project-context.md`](.agents/qa-project-context.md) |
+| Test plan | Purpose, scope, risk analysis, environments, fixtures, CI/CD, execution strategy | [`docs/qa/TEST_PLAN.md`](docs/qa/TEST_PLAN.md) |
+| Test cases | Traceability matrix mapped to every test in `tests/` | [`docs/qa/TEST_CASES.md`](docs/qa/TEST_CASES.md) |
+| Pending tasks | QA task tracker with stage key and rules | [`docs/qa/PENDING_TASKS.md`](docs/qa/PENDING_TASKS.md) |
+
+The full traceability matrix (TC-DB-001 to TC-DB-023) covers 100% of tests in `tests/test_tickets_persistence.py` (PS-11 persistence) and `tests/test_integrity_checks.py` (PS-12 integrity).
+
 ---
 
 ## Test isolation guidance
