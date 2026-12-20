@@ -1,5 +1,7 @@
 # Personal-site API / DB Integrity
 
+![CI](https://github.com/DmitryZorin/Personal-site_api-db-integrity/actions/workflows/ci.yml/badge.svg)
+
 Scaffold for the **PS-10** ticket: a minimal FastAPI backend backed by PostgreSQL
 (raw SQL via `psycopg[binary]`, no ORM) with CI on GitHub Actions.
 
@@ -114,11 +116,11 @@ The compose file runs **only** PostgreSQL. The FastAPI app still runs natively o
 2. Installs Python dependencies.
 3. Initialises the schema from `sql/schema.sql`.
 4. Runs a smoke check (`curl` against `/health`).
-5. Is ready to run `pytest` in Slice B.
+5. Runs `pytest` for both persistence tests (`test_tickets_persistence.py`) and integrity checks (`test_integrity_checks.py`).
 
 ---
 
-## Test isolation (Slice B guidance)
+## Test isolation guidance
 
 Tests must **not** rely on cross-process DB transaction rollback when calling HTTP
 endpoints via `requests`. Instead:
@@ -129,6 +131,15 @@ endpoints via `requests`. Instead:
   teardown or fixtures.
 
 This keeps HTTP-based integration tests hermetic and repeatable.
+
+---
+
+## Related Repositories / Ecosystem
+
+This repository is the API + Database Integrity layer of a public portfolio ecosystem:
+
+- **Live portfolio site (SUT):** https://dmitry-zorin-qa.vercel.app
+- **E2E & Accessibility test suite:** https://github.com/DmitryZorin/Personal-site_QA
 
 ---
 
