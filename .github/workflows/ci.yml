@@ -52,11 +52,8 @@ jobs:
           from app.db import get_connection, init_schema
           workspace = Path(os.environ.get("GITHUB_WORKSPACE", Path.cwd()))
           schema_path = workspace / "sql" / "schema.sql"
-          conn = get_connection()
-          try:
+          with get_connection() as conn:
               init_schema(conn, schema_path)
-          finally:
-              conn.close()
           print("Schema initialised successfully.")
           PY
 
