@@ -28,8 +28,5 @@ app.include_router(tickets.router)
 def _init_schema_on_startup() -> None:
     """Run schema initialization on application startup."""
     schema_path = Path(__file__).resolve().parent.parent / "sql" / "schema.sql"
-    conn = get_connection()
-    try:
+    with get_connection() as conn:
         init_schema(conn, schema_path)
-    finally:
-        conn.close()
