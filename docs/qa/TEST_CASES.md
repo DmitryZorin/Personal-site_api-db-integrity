@@ -3,7 +3,7 @@
 **Project:** Dmitry Zorin — QA Engineer Portfolio (API + DB Integrity companion)  
 **Repository:** https://github.com/DmitryZorin/Personal-site_api-db-integrity  
 **Test Framework:** pytest + requests + psycopg[binary]  
-**Version:** 1.0  
+**Version:** 1.2  
 **Date:** 2026-12-21  
 **Author:** Dmitry Zorin
 
