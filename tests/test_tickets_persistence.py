@@ -283,3 +283,48 @@ def test_get_ticket_by_id(db_conn, db_cursor, cleanup_tracker):
     assert response.status_code == 404, response.text
 
 
+def test_whitespace_only_strings_rejected_by_api(db_conn, cleanup_tracker):
+    """TC-DB-025: whitespace-only strings rejected with HTTP 422; row counts unchanged."""
+    project_id = seed_project()
+    cleanup_tracker("projects", [project_id])
+
+    projects_before = count_rows(get_db_connection(), "projects")
+
+    # Whitespace-only project name -> 422
+    response = requests.post(
+        f"{PROJECTS_URL}/", json={"name": "   "}, timeout=10
+    )
+    assert response.status_code == 422, response.text
+
+    # Whitespace-only ticket title -> 422
+    response = requests.post(
+        f"{TICKETS_URL}/",
+        json={"project_id": project_id, "title": "   "},
+        timeout=10,
+    )
+    assert response.status_code == 422, response.text
+
+    # Seed a valid ticket to patch
+    ticket_id, _ = create_ticket(project_id)
+    cleanup_tracker("tickets", [ticket_id])
+
+    # Baseline row counts after the intentional valid ticket
+    tickets_before = count_rows(get_db_connection(), "tickets")
+
+    # Whitespace-only title on PATCH -> 422
+    response = requests.patch(
+        f"{TICKETS_URL}/{ticket_id}", json={"title": "   "}, timeout=10
+    )
+    assert response.status_code == 422, response.text
+
+    # Whitespace-only description on PATCH -> 422
+    response = requests.patch(
+        f"{TICKETS_URL}/{ticket_id}", json={"description": "   "}, timeout=10
+    )
+    assert response.status_code == 422, response.text
+
+    # Row counts unchanged after all rejections
+    assert count_rows(get_db_connection(), "projects") == projects_before
+    assert count_rows(get_db_connection(), "tickets") == tickets_before
+
+

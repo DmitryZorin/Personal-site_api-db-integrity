@@ -30,7 +30,7 @@ Validate the API + database integrity requirements of the standalone FastAPI bac
 | **API contract** | Status codes (201/200/204/400/404/409/422), including `GET /tickets/{id}` → 200/404; DB constraint violations mapped to 4xx (no unhandled 500s); response bodies for `POST /projects`, `GET /projects/{id}`, `POST /tickets`, `GET /tickets/{id}`, `PATCH /tickets/{id}`, `DELETE /tickets/{id}`, `GET /health` |
 | **API → DB persistence** | Rows created via API are persisted in PostgreSQL with correct values (columns, timestamps) |
 | **Ticket lifecycle** | Status transitions (open → in_progress → resolved) with `updated_at` advancing; delete removes ticket and cascades comments; project survives ticket deletion |
-| **Validation / error paths** | Missing required fields (422), empty strings rejected at API layer (422 via Pydantic `min_length=1`), non-UUID ids (422), invalid enum values → 422 (DB CHECK mapped), invalid FK → 409 (DB FK mapped), row counts unchanged after rejected operations |
+| **Validation / error paths** | Missing required fields (422), empty strings rejected at API layer (422 via Pydantic `min_length=1`), whitespace-only strings rejected at API layer (422 via validator) and DB layer (`CHECK (trim(col) <> '')` → CheckViolation → 422), non-UUID ids (422), invalid enum values → 422 (DB CHECK mapped), invalid FK → 409 (DB FK mapped), row counts unchanged after rejected operations |
 | **Database constraints** | CHECK constraints (status, priority enums), NOT NULL constraints, FK constraints (orphans), `ON DELETE CASCADE`, duplicate checks (PK uniqueness, business-rule duplicates) |
 | **Test isolation** | Dedicated test DB, unique data prefixes (`ps11-test-`, `ps12-test-`), deterministic cleanup (no cross-process transaction rollback) |
 
@@ -54,6 +54,7 @@ Validate the API + database integrity requirements of the standalone FastAPI bac
 | **P1** | Orphan rows or duplicate data allowed | PS-12 orphan / duplicate checks | Referential integrity violated |
 | **P2** | Row counts shift after rejected API operations | PS-11 rejected-operations test | Test-data leakage into DB |
 | **P0** | DB constraint violations surface as unhandled 500 instead of mapped 4xx | PS-20 error mapping (`app/routers/tickets.py`, `projects.py`) | Clients cannot distinguish bad request from server error; data integrity bugs masked |
+| **P2** | Whitespace-only strings accepted at API or DB layer | PS-21 (`app/schema.py`, `sql/schema.sql`, `app/routers/projects.py`) | Blank data persisted; constraint intent bypassed; test-data pollution |
 
 **Failure Tolerance:**
 - P0 failures block CI/CD pipeline merge
@@ -139,6 +140,7 @@ This gate applies to test authorship only; routine regression runs keep the exis
 - Business-rule duplicates (project names, ticket title per project)
 - CHECK constraint violations (invalid status/priority)
 - NOT NULL violations (missing required columns)
+- Non-blank CHECK constraints: `CHECK (trim(col) <> '')` on `projects.name`, `tickets.title`, `comments.author`, `comments.content` (rejects empty and whitespace-only strings at DB level)
 - Cascade: deleting a ticket removes its comments
 
 ---

@@ -25,7 +25,7 @@
 | TC-DB-010 | Status CHECK constraint rejects invalid values | P0 | `test_integrity_checks.py` | Done |
 | TC-DB-011 | Priority CHECK constraint rejects invalid values | P0 | `test_integrity_checks.py` | Done |
 | TC-DB-012 | NOT NULL constraints on required columns enforced | P0 | `test_integrity_checks.py` | Done |
-| TC-DB-013 | Non-empty string constraints documented (DB vs API) | P2 | `test_integrity_checks.py` | Done |
+| TC-DB-013 | Non-empty / whitespace-only string constraints enforced (DB + API) | P2 | `test_integrity_checks.py` | Done (updated for PS-21) |
 | TC-DB-014 | FK constraint rejects invalid project_id on ticket | P0 | `test_integrity_checks.py` | Done |
 | TC-DB-015 | FK constraint rejects invalid ticket_id on comment | P0 | `test_integrity_checks.py` | Done |
 | TC-DB-016 | Cascade delete removes comments | P0 | `test_integrity_checks.py` | Done |
@@ -37,6 +37,8 @@
 | TC-DB-022 | Aggregate counts stable (prefix filtering works) | P2 | `test_integrity_checks.py` | Done |
 | TC-DB-023 | No PS-12 rows remain after test session | P2 | `test_integrity_checks.py` | Done |
 | TC-DB-024 | GET /tickets/{id} returns 200 / 404 | P1 | `test_tickets_persistence.py` | Done |
+| TC-DB-025 | Whitespace-only strings rejected at API layer (HTTP 422) | P2 | `test_tickets_persistence.py` | Done (PS-21) |
+| TC-DB-026 | Whitespace-only / empty strings rejected by DB CHECK constraint | P2 | `test_integrity_checks.py` | Done (PS-21) |
 
 **Coverage mapping:** 100% of tests in `tests/test_tickets_persistence.py` (PS-11) and `tests/test_integrity_checks.py` (PS-12) are traced above. `conftest.py` fixtures are infrastructure, not behavior tests, and are excluded from the matrix.
 
@@ -221,20 +223,23 @@
 **Expected:**
 - NOT NULL constraints on required columns (`tickets.project_id`, `tickets.title`, `comments.author`, `comments.content`) enforced at DB level.
 
-## TC-DB-013: Non-Empty String Constraints Documented (DB vs API)
+## TC-DB-013: Non-Empty / Whitespace-Only String Constraints Enforced (DB + API)
 
 **Priority:** P2  
 **Slice:** PS-12 (`test_integrity_checks.py`)  
-**Test function:** `test_non_empty_string_constraints_on_text_columns`
+**Test function:** `test_non_empty_string_constraints_on_text_columns` (rewritten for PS-21)
 
 **Steps:**
 1. Seed a project via API.
-2. Direct SQL `INSERT` into `tickets` with empty `title = ''`; assert row is inserted (current schema permits empty strings — no `CHECK (length > 0)` on `name`/`title`/`author`/`content`).
-3. Clean up the empty-title row.
-4. API layer (Pydantic `Field(min_length=1)`) rejects empty strings on `ProjectBase.name`, `TicketBase.title`, `CommentBase.author`, `CommentBase.content` (including optional fields in `TicketUpdate`) with HTTP 422.
+2. Direct SQL `INSERT` into `projects` with `name = ''` → expect `psycopg.errors.CheckViolation`; assert row NOT inserted.
+3. Direct SQL `INSERT` into `tickets` with `title = '   '` → expect `psycopg.errors.CheckViolation`; assert row NOT inserted.
+4. Direct SQL `INSERT` into `comments` with `author = '   '` → expect `psycopg.errors.CheckViolation`; assert row NOT inserted.
+5. Direct SQL `INSERT` into `comments` with `content = '   '` → expect `psycopg.errors.CheckViolation`; assert row NOT inserted.
+6. API layer (Pydantic validator + `Field(min_length=1)`) rejects empty/whitespace-only strings on `ProjectBase.name`, `TicketBase.title`, `CommentBase.author`, `CommentBase.content`, and optional fields in `TicketUpdate.title`/`TicketUpdate.description` with HTTP 422.
 
 **Expected:**
-- DB schema technically permits empty strings (no CHECK constraint); API layer enforces non-empty business logic via Pydantic `min_length=1`.
+- `CHECK (trim(col) <> '')` on `projects.name`, `tickets.title`, `comments.author`, `comments.content` rejects empty and whitespace-only strings at DB level (direct SQL inserts fail).
+- API layer returns HTTP 422 for whitespace-only / empty strings.
 
 ## TC-DB-014: FK Constraint Rejects Invalid project_id on Ticket Insert
 
@@ -392,6 +397,45 @@
 - Existing ticket retrievable via API with full body.  
 - Nonexistent ticket returns HTTP 404 with clear error message.
 
+## TC-DB-025: Whitespace-Only Strings Rejected at API Layer (HTTP 422)
+
+**Priority:** P2  \
+**Slice:** PS-21 (`test_tickets_persistence.py`)  \
+**Test function:** `test_whitespace_only_strings_rejected_by_api`
+
+**Steps:**
+
+1. Seed a project via API (needed for ticket create/patch targets).
+2. `POST /projects/` with `{"name": "   "}` → assert HTTP 422.
+3. `POST /tickets/` with `{"title": "   "}` → assert HTTP 422.
+4. `PATCH /tickets/{id}` with `{"title": "   "}` → assert HTTP 422.
+5. `PATCH /tickets/{id}` with `{"description": "   "}` → assert HTTP 422.
+6. After each rejection, assert `projects` and `tickets` row counts unchanged.
+
+**Expected:**
+
+- Whitespace-only strings rejected with HTTP 422 on `ProjectBase.name`, `TicketBase.title`, and optional `TicketUpdate.title`/`TicketUpdate.description`.
+- No rows inserted or updated by rejected API operations.
+
+## TC-DB-026: Whitespace-Only / Empty Strings Rejected by DB CHECK Constraint
+
+**Priority:** P2  \
+**Slice:** PS-21 (`test_integrity_checks.py`)  \
+**Test function:** `test_non_empty_string_constraints_on_text_columns` (rewritten for PS-21)
+
+**Steps:**
+
+1. Seed a project via API (FK validity for `tickets`/`comments` inserts).
+2. Direct SQL `INSERT` into `projects` with `name = ''` → `psycopg.errors.CheckViolation`; assert row NOT inserted.
+3. Direct SQL `INSERT` into `tickets` with `title = '   '` → `psycopg.errors.CheckViolation`; assert row NOT inserted.
+4. Direct SQL `INSERT` into `comments` with `author = '   '` → `psycopg.errors.CheckViolation`; assert row NOT inserted.
+5. Direct SQL `INSERT` into `comments` with `content = '   '` → `psycopg.errors.CheckViolation`; assert row NOT inserted.
+
+**Expected:**
+
+- `CHECK (trim(col) <> '')` rejects empty and whitespace-only strings at DB level for `projects.name`, `tickets.title`, `comments.author`, `comments.content`.
+- Direct SQL inserts bypassing the API still fail; no dirty rows left behind.
+
 ## Maintenance
 
 **When to Update:**
@@ -405,3 +449,4 @@
 |---|---|---|---|
 | 1.0 | 2026-12-21 | Dmitry Zorin | Initial test cases (TC-DB-001 to TC-DB-023) covering all tests in `test_tickets_persistence.py` (PS-11) and `test_integrity_checks.py` (PS-12) |
 | 1.1 | 2026-12-21 | Dmitry Zorin | PS-20: Added TC-DB-024 (GET /tickets/{id} → 200/404); tightened TC-DB-004/TC-DB-021 expected status codes (409/422 instead of ≥400); updated TC-DB-013 to reflect Pydantic `min_length=1` enforcement |
+| 1.2 | 2026-12-21 | Dmitry Zorin | PS-21: TC-DB-013 updated (DB `CHECK (trim(col) <> '')` enforced on projects.name/tickets.title/comments.author/comments.content); TC-DB-025 (API 422 on whitespace-only strings) and TC-DB-026 (DB CheckViolation on whitespace-only/empty strings) added |

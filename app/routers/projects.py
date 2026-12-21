@@ -5,7 +5,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
-from psycopg.errors import UniqueViolation
+from psycopg.errors import CheckViolation, UniqueViolation
 
 from app.db import get_connection
 from app.schema import ProjectCreate, ProjectResponse
@@ -38,6 +38,12 @@ def create_project(project: ProjectCreate) -> ProjectResponse:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="project with this name already exists",
+                )
+            except CheckViolation:
+                conn.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="project name violates CHECK constraint",
                 )
         conn.commit()
 
