@@ -478,46 +478,82 @@ def test_not_null_constraints_on_required_columns(db_conn, db_cursor, cleanup_tr
 
 
 def test_non_empty_string_constraints_on_text_columns(db_conn, db_cursor, cleanup_tracker):
-    """Empty strings ('') in required text columns should be rejected by CHECK or business logic.
+    """TC-DB-026: empty / whitespace-only strings rejected by DB CHECK constraint.
 
-    Note: Current schema.sql only has CHECK on status/priority enums and NOT NULL.
-    It does NOT have CHECK (length > 0) on name/title/author/content.
-    This test documents current behavior: empty strings are technically allowed
-    by the DB schema but should be caught at the API layer (Pydantic min_length).
+    Direct SQL inserts of '' or '   ' into projects.name, tickets.title,
+    comments.author, comments.content must raise psycopg.errors.CheckViolation
+    and leave no dirty row behind.
     """
     project_id = seed_project_via_api()
     cleanup_tracker("projects", [project_id])
 
-    # Direct SQL allows empty string for title (no CHECK constraint in schema)
-    empty_title_id = unique_uuid()
-    with get_db_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO tickets (id, project_id, title, status, priority, description)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                """,
-                (
-                    empty_title_id,
-                    project_id,
-                    "",  # empty string - allowed by current schema
-                    "open",
-                    "low",
-                    "empty title test",
-                ),
-            )
-        conn.commit()
+    # projects.name: empty string -> CheckViolation
+    bad_project_id = unique_uuid()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO projects (id, name, description)
+                    VALUES (%s, %s, %s)
+                    """,
+                    (bad_project_id, "", "blank-name project"),
+                )
+            conn.commit()
+    db_cursor.execute("SELECT id FROM projects WHERE id = %s", (bad_project_id,))
+    assert db_cursor.fetchone() is None, "blank project name must not persist"
 
-    # Verify it was inserted (current schema permits this)
-    db_cursor.execute("SELECT title FROM tickets WHERE id = %s", (empty_title_id,))
-    row = db_cursor.fetchone()
-    assert row is not None and row[0] == "", "Empty string title persists with current schema"
+    # tickets.title: whitespace-only -> CheckViolation
+    bad_ticket_id = unique_uuid()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO tickets (id, project_id, title, status, priority, description)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    (bad_ticket_id, project_id, "   ", "open", "low", "blank-title ticket"),
+                )
+            conn.commit()
+    db_cursor.execute("SELECT id FROM tickets WHERE id = %s", (bad_ticket_id,))
+    assert db_cursor.fetchone() is None, "blank ticket title must not persist"
 
-    # Clean up
-    cleanup_by_ids(db_conn, "tickets", [empty_title_id])
+    # Seed a ticket for comment inserts
+    ticket_id, _ = seed_ticket_via_api(project_id)
+    cleanup_tracker("tickets", [ticket_id])
 
-    # But API layer (Pydantic) should reject empty strings
-    # This is tested by the API validation in Slice A/B; here we just note it.
+    # comments.author: whitespace-only -> CheckViolation
+    bad_comment_id = unique_uuid()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO comments (id, ticket_id, author, content)
+                    VALUES (%s, %s, %s, %s)
+                    """,
+                    (bad_comment_id, ticket_id, "   ", "content with blank author"),
+                )
+            conn.commit()
+    db_cursor.execute("SELECT id FROM comments WHERE id = %s", (bad_comment_id,))
+    assert db_cursor.fetchone() is None, "blank comment author must not persist"
+
+    # comments.content: whitespace-only -> CheckViolation
+    bad_comment_id2 = unique_uuid()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO comments (id, ticket_id, author, content)
+                    VALUES (%s, %s, %s, %s)
+                    """,
+                    (bad_comment_id2, ticket_id, "blank-author", "   "),
+                )
+            conn.commit()
+    db_cursor.execute("SELECT id FROM comments WHERE id = %s", (bad_comment_id2,))
+    assert db_cursor.fetchone() is None, "blank comment content must not persist"
 
 
 def test_fk_constraint_rejects_invalid_project_id_on_ticket_insert(db_conn, db_cursor, cleanup_tracker):
