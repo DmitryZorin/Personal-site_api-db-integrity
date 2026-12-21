@@ -70,4 +70,4 @@ An HTTP success or final happy state can miss an incorrect intermediate transiti
 - **Calculated values:** use independently known unit values and more than one composition. One correct aggregate can hide two compensating mistakes.
 - **Idempotency:** assert one durable business effect after concurrent duplicates and after restart. Repeated DELETE may return 204 then 404 if that is the contract.
 
-Keep a healthy control and a deliberately broken control for each critical assertion when evaluating test quality.
+Keep a healthy control and a deliberately broken control for each critical assertion when evaluating test quality. New or substantially rewritten tests must pass the Negative Assertion Verification gate (see `.cline/skills/test-reliability/SKILL.md`, "New Test Creation Workflow") before the PR is opened.

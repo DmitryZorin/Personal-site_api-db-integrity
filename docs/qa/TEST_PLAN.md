@@ -119,6 +119,15 @@ Validate the API + database integrity requirements of the standalone FastAPI bac
 - **Philosophy:** a test passing on retry is failing until root cause is diagnosed.
 - **No arbitrary sleeps**; API tests use `requests` with explicit timeouts; the conftest waits for API health.
 
+### New test authoring gate (creation/rewrite only)
+
+When a test is created or substantially rewritten:
+1. Run it 3 consecutive times (`pytest <spec>::<test>`, repeating the command 3 times; or `pytest <spec>::<test> --repeat 3` if a repeat plugin such as `pytest-repeat` is installed); all 3 must pass (anti-flake stability pass).
+2. Temporarily invert/corrupt its primary assertion (wrong status code, wrong persisted value, flip an equality/`pytest.raises` expectation) and confirm the mutated test FAILS with a clear diagnostic. If it passes, the test is vacuous — fix it and repeat from step 1.
+3. Revert the mutation, run the unmutated test once more to confirm it passes, and verify `git diff` shows zero residual mutations before opening a PR.
+
+This gate applies to test authorship only; routine regression runs keep the existing no-retry configuration and are not affected.
+
 ---
 
 ## 8. Database Integrity Checks (summary)
