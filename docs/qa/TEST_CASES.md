@@ -36,6 +36,7 @@
 | TC-DB-021 | Row counts unchanged after rejected API operations | P2 | `test_integrity_checks.py` | Done |
 | TC-DB-022 | Aggregate counts stable (prefix filtering works) | P2 | `test_integrity_checks.py` | Done |
 | TC-DB-023 | No PS-12 rows remain after test session | P2 | `test_integrity_checks.py` | Done |
+| TC-DB-024 | GET /tickets/{id} returns 200 / 404 | P1 | `test_tickets_persistence.py` | Done |
 
 **Coverage mapping:** 100% of tests in `tests/test_tickets_persistence.py` (PS-11) and `tests/test_integrity_checks.py` (PS-12) are traced above. `conftest.py` fixtures are infrastructure, not behavior tests, and are excluded from the matrix.
 
@@ -103,7 +104,7 @@
 1. Seed a project; capture baseline row counts for `projects` and `tickets`.
 2. Submit invalid payloads (missing `title` → 422; non-UUID `project_id` → 422; non-string `status` → 422).
 3. Submit requests against nonexistent tickets/projects → 404 / rejected.
-4. Submit ticket with invalid status enum → rejected (≥ 400).
+4. Submit ticket with invalid status enum → **422** (DB CHECK mapped); invalid project FK → **409** (DB FK mapped).
 5. Assert row counts for `projects` and `tickets` unchanged after all rejected operations.
 
 **Expected:**
@@ -230,10 +231,10 @@
 1. Seed a project via API.
 2. Direct SQL `INSERT` into `tickets` with empty `title = ''`; assert row is inserted (current schema permits empty strings — no `CHECK (length > 0)` on `name`/`title`/`author`/`content`).
 3. Clean up the empty-title row.
-4. Note: API layer (Pydantic) should reject empty strings; covered by Slice A/B API validation.
+4. API layer (Pydantic `Field(min_length=1)`) rejects empty strings on `ProjectBase.name`, `TicketBase.title`, `CommentBase.author`, `CommentBase.content` (including optional fields in `TicketUpdate`) with HTTP 422.
 
 **Expected:**
-- Documents current DB behavior: empty strings technically allowed by schema; API layer is expected to enforce non-empty business logic.
+- DB schema technically permits empty strings (no CHECK constraint); API layer enforces non-empty business logic via Pydantic `min_length=1`.
 
 ## TC-DB-014: FK Constraint Rejects Invalid project_id on Ticket Insert
 
@@ -286,6 +287,7 @@
 2. Seed exactly 3 tickets via API; record their IDs.
 3. `SELECT COUNT(*) FROM tickets WHERE title LIKE 'ps12-test-%'`; assert count == 3.
 4. Assert each seeded ticket ID exists in DB (`SELECT ... WHERE id` returns a row for each).
+5. `GET /tickets/{id}` for each seeded ticket ID → HTTP 200 with matching ticket body.
 
 **Expected:**
 - DB count matches seeded count; every seeded ticket persisted.
@@ -375,6 +377,21 @@
 **Expected:**
 - Cleanup fixtures work; no leftover PS-12 test rows remain after the session.
 
+## TC-DB-024: GET /tickets/{id} Returns 200 / 404
+
+**Priority:** P1  
+**Slice:** PS-12 (`test_tickets_persistence.py`)  
+**Test function:** `test_get_ticket_by_id`
+
+**Steps:**  
+1. Seed a project and create a ticket via API; record the ticket ID.  
+2. `GET /tickets/{id}` with the seeded ID → assert HTTP 200 and body matches (id, project_id, title, status, priority, description, created_at, updated_at).  
+3. `GET /tickets/{id}` with a non-existent UUID → assert HTTP 404.
+
+**Expected:**  
+- Existing ticket retrievable via API with full body.  
+- Nonexistent ticket returns HTTP 404 with clear error message.
+
 ## Maintenance
 
 **When to Update:**
@@ -387,3 +404,4 @@
 | Version | Date | Author | Changes |
 |---|---|---|---|
 | 1.0 | 2026-12-21 | Dmitry Zorin | Initial test cases (TC-DB-001 to TC-DB-023) covering all tests in `test_tickets_persistence.py` (PS-11) and `test_integrity_checks.py` (PS-12) |
+| 1.1 | 2026-12-21 | Dmitry Zorin | PS-20: Added TC-DB-024 (GET /tickets/{id} → 200/404); tightened TC-DB-004/TC-DB-021 expected status codes (409/422 instead of ≥400); updated TC-DB-013 to reflect Pydantic `min_length=1` enforcement |

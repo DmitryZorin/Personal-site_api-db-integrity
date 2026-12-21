@@ -243,9 +243,7 @@ def test_rejected_operations_leave_row_counts_unchanged(db_conn, cleanup_tracker
         json={"project_id": nonexistent, "title": "x"},
         timeout=10,
     )
-    assert response.status_code >= 400, response.text
-    # Slice A lets the DB FK constraint surface as a server error (500) rather
-    # than a mapped 400/404; either way the operation is rejected.
+    assert response.status_code == 409, response.text  # DB FK violation mapped to 409
 
     # --- status string outside the DB CHECK constraint -> rejected ---
     response = requests.post(
@@ -253,10 +251,35 @@ def test_rejected_operations_leave_row_counts_unchanged(db_conn, cleanup_tracker
         json={"project_id": project_id, "title": "x", "status": "not-a-status"},
         timeout=10,
     )
-    assert response.status_code >= 400, response.text
+    assert response.status_code == 422, response.text  # DB CHECK violation mapped to 422
 
     # Row counts unchanged after all rejected / failed operations
     assert count_rows(get_db_connection(), "projects") == projects_before
     assert count_rows(get_db_connection(), "tickets") == tickets_before
+
+
+def test_get_ticket_by_id(db_conn, db_cursor, cleanup_tracker):
+    """TC-DB-024: GET /tickets/{id} → 200 for existing, 404 for nonexistent."""
+    project_id = seed_project()
+    cleanup_tracker("projects", [project_id])
+
+    ticket_id, body = create_ticket(project_id, status="open", priority="high")
+    cleanup_tracker("tickets", [ticket_id])
+
+    # GET existing ticket → 200 with matching body
+    response = requests.get(f"{TICKETS_URL}/{ticket_id}", timeout=10)
+    assert response.status_code == 200, response.text
+    got = response.json()
+    assert got["id"] == ticket_id
+    assert got["project_id"] == project_id
+    assert got["title"] == body["title"]
+    assert got["status"] == body["status"]
+    assert got["priority"] == body["priority"]
+    assert got["description"] == body["description"]
+
+    # GET nonexistent ticket → 404
+    nonexistent = str(uuid4())
+    response = requests.get(f"{TICKETS_URL}/{nonexistent}", timeout=10)
+    assert response.status_code == 404, response.text
 
 

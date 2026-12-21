@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
+from psycopg.errors import CheckViolation, ForeignKeyViolation, UniqueViolation
 
 from app.db import get_connection
 from app.schema import TicketCreate, TicketResponse, TicketUpdate
@@ -22,21 +23,40 @@ def create_ticket(ticket: TicketCreate) -> TicketResponse:
     """Create a new ticket under the given project."""
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO tickets (project_id, title, status, priority, description)
-                VALUES (%s, %s, %s, %s, %s)
-                RETURNING id, project_id, title, status, priority, description, created_at, updated_at
-                """,
-                (
-                    str(ticket.project_id),
-                    ticket.title,
-                    ticket.status,
-                    ticket.priority,
-                    ticket.description,
-                ),
-            )
-            row = cur.fetchone()
+            try:
+                cur.execute(
+                    """
+                    INSERT INTO tickets (project_id, title, status, priority, description)
+                    VALUES (%s, %s, %s, %s, %s)
+                    RETURNING id, project_id, title, status, priority, description, created_at, updated_at
+                    """,
+                    (
+                        str(ticket.project_id),
+                        ticket.title,
+                        ticket.status,
+                        ticket.priority,
+                        ticket.description,
+                    ),
+                )
+                row = cur.fetchone()
+            except ForeignKeyViolation:
+                conn.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="project_id references a non-existent project",
+                )
+            except CheckViolation:
+                conn.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="status or priority violates CHECK constraint",
+                )
+            except UniqueViolation:
+                conn.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="duplicate entry violates uniqueness constraint",
+                )
         conn.commit()
 
     if row is None:
@@ -99,17 +119,67 @@ def update_ticket(ticket_id: UUID, patch: TicketUpdate) -> TicketResponse:
             updates.append("updated_at = NOW()")
             params.append(str(ticket_id))
 
+            try:
+                cur.execute(
+                    f"""
+                    UPDATE tickets
+                    SET {', '.join(updates)}
+                    WHERE id = %s
+                    RETURNING id, project_id, title, status, priority, description, created_at, updated_at
+                    """,
+                    tuple(params),
+                )
+                row = cur.fetchone()
+            except CheckViolation:
+                conn.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="status or priority violates CHECK constraint",
+                )
+            except UniqueViolation:
+                conn.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="duplicate entry violates uniqueness constraint",
+                )
+        conn.commit()
+
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Ticket {ticket_id} not found",
+        )
+
+    return TicketResponse(
+        id=row[0],
+        project_id=row[1],
+        title=row[2],
+        status=row[3],
+        priority=row[4],
+        description=row[5],
+        created_at=row[6],
+        updated_at=row[7],
+    )
+
+
+@router.get(
+    "/{ticket_id}",
+    response_model=TicketResponse,
+    summary="Get a ticket by ID",
+)
+def get_ticket(ticket_id: UUID) -> TicketResponse:
+    """Return a single ticket by its UUID."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
             cur.execute(
-                f"""
-                UPDATE tickets
-                SET {', '.join(updates)}
+                """
+                SELECT id, project_id, title, status, priority, description, created_at, updated_at
+                FROM tickets
                 WHERE id = %s
-                RETURNING id, project_id, title, status, priority, description, created_at, updated_at
                 """,
-                tuple(params),
+                (str(ticket_id),),
             )
             row = cur.fetchone()
-        conn.commit()
 
     if row is None:
         raise HTTPException(
