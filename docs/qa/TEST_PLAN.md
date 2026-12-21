@@ -4,7 +4,7 @@
 **Repository:** https://github.com/DmitryZorin/Personal-site_api-db-integrity  
 **SUT:** FastAPI app (`app/`) + PostgreSQL 16 (schema in `sql/schema.sql`)  
 **Test Framework:** pytest + requests + psycopg[binary]  
-**Version:** 1.0  
+**Version:** 1.1  
 **Date:** 2026-12-21  
 **Author:** Dmitry Zorin
 
