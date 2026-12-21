@@ -5,13 +5,13 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 # ---- Projects ----
 
 class ProjectBase(BaseModel):
-    name: str
+    name: str = Field(min_length=1)
     description: str | None = None
 
 
@@ -31,7 +31,7 @@ class ProjectResponse(ProjectBase):
 
 class TicketBase(BaseModel):
     project_id: UUID
-    title: str
+    title: str = Field(min_length=1)
     status: str = "open"
     priority: str = "medium"
     description: str | None = None
@@ -42,10 +42,10 @@ class TicketCreate(TicketBase):
 
 
 class TicketUpdate(BaseModel):
-    title: str | None = None
-    status: str | None = None
-    priority: str | None = None
-    description: str | None = None
+    title: str | None = Field(default=None, min_length=1)
+    status: str | None = Field(default=None, min_length=1)
+    priority: str | None = Field(default=None, min_length=1)
+    description: str | None = Field(default=None, min_length=1)
 
 
 class TicketResponse(TicketBase):
@@ -60,8 +60,8 @@ class TicketResponse(TicketBase):
 
 class CommentBase(BaseModel):
     ticket_id: UUID
-    author: str
-    content: str
+    author: str = Field(min_length=1)
+    content: str = Field(min_length=1)
 
 
 class CommentCreate(CommentBase):

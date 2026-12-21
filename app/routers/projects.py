@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
+from psycopg.errors import UniqueViolation
 
 from app.db import get_connection
 from app.schema import ProjectCreate, ProjectResponse
@@ -22,15 +23,22 @@ def create_project(project: ProjectCreate) -> ProjectResponse:
     """Create a new project and return it."""
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO projects (name, description)
-                VALUES (%s, %s)
-                RETURNING id, name, description, created_at, updated_at
-                """,
-                (project.name, project.description),
-            )
-            row = cur.fetchone()
+            try:
+                cur.execute(
+                    """
+                    INSERT INTO projects (name, description)
+                    VALUES (%s, %s)
+                    RETURNING id, name, description, created_at, updated_at
+                    """,
+                    (project.name, project.description),
+                )
+                row = cur.fetchone()
+            except UniqueViolation:
+                conn.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="project with this name already exists",
+                )
         conn.commit()
 
     if row is None:

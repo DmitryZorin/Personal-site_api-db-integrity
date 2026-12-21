@@ -9,6 +9,7 @@ Stage key: `test` (test-automation work), `later` (no fixed stage yet).
 
 | # | Task | Stage | Why deferred | Completion criteria |
 |---|------|-------|--------------|---------------------|
+| 1 | PS-20: Map DB constraint violations to 4xx, add non-empty schema validation, add GET /tickets/{id}, fix test ordering | test | New work agreed in PS-20 planning | error mapping in routers (FK→409, CHECK→422, Unique→409); `min_length=1` in `app/schema.py`; `GET /tickets/{id}` with tests; explicit pytest ordering for cleanup verification via `pytest_collection_modifyitems`; `pytest` passes; privacy/hygiene check clean |
 
 > **No open QA/test-automation tasks.** All current tests in `tests/test_tickets_persistence.py` (PS-11) and `tests/test_integrity_checks.py` (PS-12) are traced in `docs/qa/TEST_CASES.md` (TC-DB-001 to TC-DB-023). The companion site API + database feature is tracked in this repo's own roadmap; QA tasks for future features will be logged here once the feature lands.
 

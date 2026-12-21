@@ -795,14 +795,14 @@ def test_row_counts_unchanged_after_rejected_api_operations(db_conn, db_cursor, 
         json={"project_id": project_id, "title": "x", "status": "not-a-status"},
         timeout=10,
     )
-    assert response.status_code >= 400, response.text
+    assert response.status_code == 422, response.text  # DB CHECK violation mapped to 422
 
     response = requests.post(
         f"{TICKETS_URL}/",
         json={"project_id": project_id, "title": "x", "priority": "not-a-priority"},
         timeout=10,
     )
-    assert response.status_code >= 400, response.text
+    assert response.status_code == 422, response.text  # DB CHECK violation mapped to 422
 
     # --- Invalid project FK via API ---
     response = requests.post(
@@ -810,7 +810,7 @@ def test_row_counts_unchanged_after_rejected_api_operations(db_conn, db_cursor, 
         json={"project_id": nonexistent, "title": "x"},
         timeout=10,
     )
-    assert response.status_code >= 400, response.text
+    assert response.status_code == 409, response.text  # DB FK violation mapped to 409
 
     # Row counts must be unchanged
     assert count_rows(get_db_connection(), "projects") == projects_before

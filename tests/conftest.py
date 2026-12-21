@@ -147,3 +147,17 @@ def sweep_test_rows_after_session(db_conn: psycopg.Connection) -> Generator[None
     """Safety sweep of any prefixed test rows left in the DB after the session."""
     yield
     sweep_leftover_rows(db_conn)
+
+
+def pytest_collection_modifyitems(config, items):
+    """Ensure cleanup-verification test runs last, regardless of name ordering.
+
+    Moves ``test_no_ps12_rows_remain_after_test_session`` to the end of the
+    collected items so it always executes after all other PS-12 tests have
+    completed and cleaned up their rows.
+    """
+    last_test_name = "test_no_ps12_rows_remain_after_test_session"
+    for i, item in enumerate(items):
+        if item.name == last_test_name:
+            items.insert(len(items), items.pop(i))
+            break
