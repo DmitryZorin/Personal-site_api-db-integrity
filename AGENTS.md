@@ -26,3 +26,22 @@
 
 ### 4.3 Jira Key Linking
 - Keep task keys (e.g. `PS-11`, `PS-12`) linked to test cases, plans, and specs when introduced. Do not duplicate full documentation content unnecessarily.
+
+## KB Retro (session-end)
+
+Trigger: on explicit wrap-up/retro requests, and before closing non-trivial tasks.
+
+Record ONLY high-signal lessons, reusable patterns, or verified prompt templates; skip routine edits.
+
+Reference: `C:\Work\QA_Practice\_kb-blueprint\INDEX.md`.
+
+Maintenance / GC check (lightweight, each retro):
+- Broken links in `INDEX.md`.
+- Stale hypotheses in `_kb-blueprint\05-dos-and-donts.md` and `_kb-blueprint\_inbox-retro.md`.
+- Deduplication: update existing entries instead of cloning contradictions.
+
+Post-update report (short), listing:
+- **Added**: new rules/templates/patterns captured.
+- **Updated**: existing entries refreshed or corrected.
+- **Discarded (noise)**: notes dropped as not reusable.
+- **Secret/PII check**: confirm no real tokens, keys, credentials, emails, or incident IDs under `_kb-blueprint/`.
