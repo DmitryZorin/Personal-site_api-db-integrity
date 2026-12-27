@@ -88,7 +88,7 @@ The compose file runs **only** PostgreSQL. The FastAPI app still runs natively o
    ```
 2. **Set `DATABASE_URL`** to point at the container:
    ```text
-   DATABASE_URL=postgresql://postgres:postgres@localhost:5432/personal_site_db
+   DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/DB_NAME
    API_BASE_URL=http://localhost:8000
    ```
 3. **Install deps and run the app** (same as Option A, steps 3–6).
