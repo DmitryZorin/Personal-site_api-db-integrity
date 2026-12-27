@@ -27,6 +27,12 @@
 ### 4.3 Jira Key Linking
 - Keep task keys (e.g. `PS-11`, `PS-12`) linked to test cases, plans, and specs when introduced. Do not duplicate full documentation content unnecessarily.
 
+### 4.4 Jira workflow (Stage 4)
+- Manual issue fetch: `C:\Work\QA_Practice\scripts\jira-fetch.js PS-XX` (read-only `GET /rest/api/3/issue/{key}`).
+- `/jira PS-XX` workflow: `.clinerules/workflows/jira.md` — admission gate requires repo match
+  (`repo:...` label = `Personal-site_api-db-integrity`), active status (`To Do` / `In Progress` / `For Agent`),
+  and clear Acceptance Criteria before any edit; no autonomous Jira writes.
+
 ## KB Retro (session-end)
 
 Trigger: on explicit wrap-up/retro requests, and before closing non-trivial tasks.
